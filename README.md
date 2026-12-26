@@ -1,2 +1,25 @@
 # lente-ingrandimento
-aiuto visivo per ipovedenti
+
+Aiuto visivo per ipovedenti: una lente di ingrandimento semplice, senza pubblicità e senza funzioni inutili.
+
+## Cosa fa
+
+- Si apre direttamente sulla fotocamera, a tutto schermo
+- Zoom digitale fino a 8× (pinch con due dita, doppio tocco per alternare 1×/3×, pulsanti − e +)
+- **Blocca** l'inquadratura con un tocco (di nuovo per sbloccare)
+- **Leggi testo**: riconosce il testo in italiano (OCR on-device) e lo mostra ingrandito; le parole con lettura incerta sono evidenziate in giallo
+- Nessuna immagine viene salvata sul telefono: i fotogrammi vivono solo in memoria e vengono scartati alla chiusura
+- Nessuna pubblicità, nessun tracciamento, nessuna connessione a server esterni (l'OCR gira sul dispositivo)
+
+## Come si usa
+
+1. Servi la cartella in HTTPS (es. GitHub Pages) — la fotocamera richiede una connessione sicura
+2. Apri l'URL con Chrome su Android
+3. Menu ⋮ → "Aggiungi a schermata Home" per avere l'icona dell'app
+
+## Note tecniche
+
+- Web app (PWA): `index.html` + `manifest.webmanifest` + `sw.js`, nessun build necesario
+- OCR via Tesseract.js caricato lazy dal CDN solo alla prima pressione di "Leggi testo"
+- Su telefoni Android vecchi l'OCR può essere lento: in caso, aumentare lo zoom prima di scattare il testo
+- Le icone PNG (192/512) sono maskable, adatte all'installazione su home
