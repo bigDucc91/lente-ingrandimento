@@ -1,2 +1,2 @@
-# lente-ingrandimento
+# lente-ingrandimento-ocr
 aiuto visivo per ipovedenti
