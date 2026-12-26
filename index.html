@@ -8,6 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
+  :root { --accent: #ffd400; }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { height: 100%; overflow: hidden; background: #101014; }
   body { font-family: system-ui, -apple-system, sans-serif; color: #fff; }
@@ -19,10 +20,26 @@
     min-width: 56px; min-height: 56px; font-size: 1.4rem;
     background: rgba(0,0,0,.55); border-color: #3a3a44;
   }
-  #torchBtn.torchOn { background: #ffd400; color: #101014; border-color: #ffd400; }
+  #torchBtn.torchOn { background: var(--accent); color: #101014; border-color: var(--accent); }
+  #setBtn {
+    position: fixed; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 5;
+    min-width: 56px; min-height: 56px; font-size: 1.4rem;
+    background: rgba(0,0,0,.55); border-color: #3a3a44;
+  }
+  #setOv { position: fixed; inset: 0; z-index: 50; display: none; background: rgba(0,0,0,.7); align-items: center; justify-content: center; padding: 20px; }
+  #setPanel { background: #1a1a20; border: 2px solid #3a3a44; border-radius: 20px; width: 100%; max-width: 420px; max-height: 85vh; overflow-y: auto; }
+  #setHead { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 2px solid #3a3a44; font-size: 1.2rem; font-weight: 700; }
+  #setClose { min-width: 52px; min-height: 52px; font-size: 1.1rem; font-weight: 700; border: 2px solid #fff; background: transparent; color: #fff; border-radius: 14px; cursor: pointer; }
+  .setRow { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 16px; border-bottom: 1px solid #2a2a32; }
+  .setRow:last-child { border-bottom: none; }
+  .setRow label { font-size: 1.15rem; font-weight: 600; }
+  .setRow select {
+    font-size: 1.1rem; font-weight: 600; padding: 10px 12px; min-height: 52px;
+    background: #26262e; color: #fff; border: 2px solid #3a3a44; border-radius: 12px;
+  }
   #zoomBadge {
     position: fixed; top: max(12px, env(safe-area-inset-top)); right: 14px;
-    background: rgba(0,0,0,.55); color: #ffd400; font-weight: 700;
+    background: rgba(0,0,0,.55); color: var(--accent); font-weight: 700;
     font-size: 1.1rem; padding: 8px 14px; border-radius: 999px;
     pointer-events: none; z-index: 5;
   }
@@ -39,8 +56,8 @@
     cursor: pointer; user-select: none; -webkit-user-select: none;
   }
   .btn:active { transform: scale(.96); }
-  .btn.primary { background: #ffd400; color: #101014; border-color: #ffd400; flex: 1 1 auto; max-width: 260px; }
-  .btn.locked { background: #ffd400; color: #101014; border-color: #ffd400; }
+  .btn.primary { background: var(--accent); color: #101014; border-color: var(--accent); flex: 1 1 auto; max-width: 260px; }
+  .btn.locked { background: var(--accent); color: #101014; border-color: var(--accent); }
   #msg {
     position: fixed; inset: 0; z-index: 20; display: none;
     align-items: center; justify-content: center; text-align: center;
@@ -85,7 +102,7 @@
   #cropLines { position: fixed; inset: 0; z-index: 36; pointer-events: none; }
   .handle {
     position: fixed; width: 32px; height: 32px; border-radius: 50%;
-    background: #ffd400; border: 3px solid #101014; z-index: 37;
+    background: var(--accent); border: 3px solid #101014; z-index: 37;
     display: none; touch-action: none;
   }
   #cropBar {
@@ -96,7 +113,7 @@
   }
   #cropHint {
     position: fixed; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0; z-index: 37;
-    text-align: center; color: #ffd400; font-size: 1.1rem; font-weight: 600;
+    text-align: center; color: var(--accent); font-size: 1.1rem; font-weight: 600;
     text-shadow: 0 1px 4px #000; pointer-events: none; padding: 0 16px;
   }
 </style>
@@ -107,6 +124,7 @@
   <canvas id="view"></canvas>
 </div>
 <button class="btn" id="torchBtn" aria-label="Flash on/off">🔦</button>
+<button class="btn" id="setBtn" aria-label="Impostazioni">⚙️</button>
 <div id="zoomBadge">1×</div>
 <div id="bar">
   <button class="btn" id="zoomOut" aria-label="Riduci zoom">−</button>
@@ -123,6 +141,35 @@
   <div id="ocrBody"></div>
 </div>
 <div id="spinner"><div class="ring"></div><div>Sto leggendo il testo…</div></div>
+<div id="setOv">
+  <div id="setPanel">
+    <div id="setHead"><span>Impostazioni</span><button id="setClose">Chiudi ✕</button></div>
+    <div class="setRow"><label for="setTheme">Colori</label>
+      <select id="setTheme">
+        <option value="giallo">Giallo (consigliato)</option>
+        <option value="bianco">Bianco alto contrasto</option>
+        <option value="azzurro">Azzurro</option>
+        <option value="verde">Verde</option>
+      </select></div>
+    <div class="setRow"><label for="setMode">Lettura testo</label>
+      <select id="setMode">
+        <option value="rect">Solo rettangolo (semplice)</option>
+        <option value="quad">Rettangolo con angoli mobili (avanzata)</option>
+        <option value="full">Tutto lo schermo, senza riquadro</option>
+      </select></div>
+    <div class="setRow"><label for="setLang">Lingua OCR</label>
+      <select id="setLang">
+        <option value="ita">Italiano</option>
+        <option value="eng">Inglese</option>
+        <option value="ita+eng">Italiano + Inglese</option>
+      </select></div>
+    <div class="setRow"><label for="setFlash">Flash automatico all'avvio</label>
+      <select id="setFlash">
+        <option value="0">No</option>
+        <option value="1">Sì</option>
+      </select></div>
+  </div>
+</div>
 <div id="cropOv">
   <div id="cropHint">Trascina un rettangolo sulla parte da leggere, poi sposta gli angoli gialli per raddrizzare la pagina — oppure premi "Leggi testo" per tutta la schermata</div>
   <canvas id="cropView"></canvas>
@@ -147,6 +194,36 @@
   var spinner = document.getElementById('spinner');
   var zoom = 1, locked = false, rafId = null;
   var camTrack = null, torchOn = false;
+  var THEMES = { giallo: '#ffd400', bianco: '#ffffff', azzurro: '#4da3ff', verde: '#4ade80' };
+  var DEFAULTS = { theme: 'giallo', ocrMode: 'rect', lang: 'ita', flashAuto: false };
+  var settings = DEFAULTS;
+  try {
+    var saved = JSON.parse(localStorage.getItem('lente-settings') || 'null');
+    if (saved) for (var k in DEFAULTS) if (k in saved) settings[k] = saved[k];
+  } catch (e) {}
+  function saveSettings() { try { localStorage.setItem('lente-settings', JSON.stringify(settings)); } catch (e) {} }
+  function applyTheme() {
+    document.documentElement.style.setProperty('--accent', THEMES[settings.theme] || THEMES.giallo);
+  }
+  applyTheme();
+
+  var setOv = document.getElementById('setOv');
+  document.getElementById('setBtn').addEventListener('click', function () {
+    document.getElementById('setTheme').value = settings.theme;
+    document.getElementById('setMode').value = settings.ocrMode;
+    document.getElementById('setLang').value = settings.lang;
+    document.getElementById('setFlash').value = settings.flashAuto ? '1' : '0';
+    setOv.style.display = 'flex';
+  });
+  document.getElementById('setClose').addEventListener('click', function () { setOv.style.display = 'none'; });
+  document.getElementById('setTheme').addEventListener('change', function (e) { settings.theme = e.target.value; saveSettings(); applyTheme(); });
+  document.getElementById('setMode').addEventListener('change', function (e) { settings.ocrMode = e.target.value; saveSettings(); });
+  document.getElementById('setLang').addEventListener('change', async function (e) {
+    settings.lang = e.target.value;
+    saveSettings();
+    if (worker) { try { await worker.terminate(); } catch (err) {} worker = null; }
+  });
+  document.getElementById('setFlash').addEventListener('change', function (e) { settings.flashAuto = e.target.value === '1'; saveSettings(); });
   var MIN_Z = 1, MAX_Z = 8;
   var tesseractReady = null;
 
@@ -194,6 +271,11 @@
       camTrack = stream.getVideoTracks()[0];
       var caps = camTrack && camTrack.getCapabilities ? camTrack.getCapabilities() : {};
       if (!caps.torch) document.getElementById('torchBtn').style.display = 'none';
+      else if (settings.flashAuto) {
+        torchOn = true;
+        camTrack.applyConstraints({ advanced: [{ torch: true }] }).catch(function () { torchOn = false; });
+        document.getElementById('torchBtn').classList.add('torchOn');
+      }
       video.onloadedmetadata = function () {
         resize();
         if (rafId === null) loop();
@@ -352,14 +434,23 @@
       if (i === 0) cx.moveTo(p.x, p.y); else cx.lineTo(p.x, p.y);
     }
     cx.closePath();
-    cx.fillStyle = 'rgba(255,212,0,.12)';
+    var accent = THEMES[settings.theme] || THEMES.giallo;
+    cx.fillStyle = accent + '22';
     cx.fill();
-    cx.strokeStyle = '#ffd400';
+    cx.strokeStyle = accent;
     cx.lineWidth = 3;
     cx.stroke();
+    var showHandles = settings.ocrMode === 'quad';
+    if (!showHandles) {
+      var xs = quad.map(function (p) { return p.x; }), ys = quad.map(function (p) { return p.y; });
+      var bx = Math.min.apply(null, xs), by = Math.min.apply(null, ys);
+      var bw = Math.max.apply(null, xs) - bx, bh = Math.max.apply(null, ys) - by;
+      var tl = cropClientPos({ x: bx, y: by });
+      cx.strokeRect(tl.x, tl.y, bw, bh);
+    }
     for (var j = 0; j < 4; j++) {
       var q = cropClientPos(quad[j]);
-      handles[j].style.display = 'block';
+      handles[j].style.display = showHandles ? 'block' : 'none';
       handles[j].style.left = (q.x - 16) + 'px';
       handles[j].style.top = (q.y - 16) + 'px';
     }
@@ -387,6 +478,14 @@
   }
 
   function openCrop() {
+    if (settings.ocrMode === 'full') {
+      var full = document.createElement('canvas');
+      full.width = canvas.width;
+      full.height = canvas.height;
+      full.getContext('2d').drawImage(canvas, 0, 0);
+      runOcr(full);
+      return;
+    }
     frameCanvas = document.createElement('canvas');
     frameCanvas.width = canvas.width;
     frameCanvas.height = canvas.height;
@@ -536,7 +635,7 @@
     try {
       spinner.style.display = 'flex';
       await loadTesseract();
-      if (!worker) worker = await Tesseract.createWorker('ita');
+      if (!worker) worker = await Tesseract.createWorker(settings.lang);
       var angles = [0, 90, 180, 270];
       var best = null;
       for (var i = 0; i < angles.length; i++) {

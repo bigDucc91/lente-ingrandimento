@@ -11,6 +11,7 @@ Aiuto visivo per ipovedenti: una lente di ingrandimento semplice, senza pubblici
 - **Blocca** l'inquadratura con un tocco (di nuovo per sbloccare)
 - **Leggi testo**: dopo il tap si trascina un quadrilatero sulla parte da leggere; i 4 angoli gialli si possono spostare per raddrizzare la pagina (correzione di prospettiva via omografia, utile con device storto o foglio piegato); l'OCR on-device prova 4 rotazioni (0/90/180/270) e sceglie il risultato migliore, così funziona sia in verticale sia in orizzontale; le parole con lettura incerta sono evidenziate in giallo
 - **🔦 Flash**: pulsante in alto a sinistra, separato dai controlli principali per evitare tocchi involontari; nascosto automaticamente se il telefono non supporta la torcia
+- **Impostazioni** (⚙️ in alto al centro): palette colori (giallo consigliato, bianco alto contrasto, azzurro, verde), modalità lettura testo (solo rettangolo semplice / rettangolo con angoli mobili / tutto lo schermo senza riquadro), lingua OCR (italiano predefinito, inglese, italiano+inglese), flash automatico all'avvio sì/no. Le scelte restano salvate sul telefono
 - Nessuna immagine viene salvata sul telefono: i fotogrammi vivono solo in memoria e vengono scartati alla chiusura
 - Nessuna pubblicità, nessun tracciamento, nessuna connessione a server esterni (l'OCR gira sul dispositivo)
 
