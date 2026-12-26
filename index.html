@@ -14,6 +14,12 @@
   #stage { position: fixed; inset: 0; touch-action: none; }
   #cam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
   #view { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #torchBtn {
+    position: fixed; top: max(12px, env(safe-area-inset-top)); left: 14px; z-index: 5;
+    min-width: 56px; min-height: 56px; font-size: 1.4rem;
+    background: rgba(0,0,0,.55); border-color: #3a3a44;
+  }
+  #torchBtn.torchOn { background: #ffd400; color: #101014; border-color: #ffd400; }
   #zoomBadge {
     position: fixed; top: max(12px, env(safe-area-inset-top)); right: 14px;
     background: rgba(0,0,0,.55); color: #ffd400; font-weight: 700;
@@ -78,6 +84,7 @@
   <video id="cam" autoplay muted playsinline></video>
   <canvas id="view"></canvas>
 </div>
+<button class="btn" id="torchBtn" aria-label="Flash on/off">🔦</button>
 <div id="zoomBadge">1×</div>
 <div id="bar">
   <button class="btn" id="zoomOut" aria-label="Riduci zoom">−</button>
@@ -107,6 +114,7 @@
   var ocrBody = document.getElementById('ocrBody');
   var spinner = document.getElementById('spinner');
   var zoom = 1, locked = false, rafId = null;
+  var camTrack = null, torchOn = false;
   var MIN_Z = 1, MAX_Z = 8;
   var tesseractReady = null;
 
@@ -151,6 +159,9 @@
       video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
     }).then(function (stream) {
       video.srcObject = stream;
+      camTrack = stream.getVideoTracks()[0];
+      var caps = camTrack && camTrack.getCapabilities ? camTrack.getCapabilities() : {};
+      if (!caps.torch) document.getElementById('torchBtn').style.display = 'none';
       video.onloadedmetadata = function () {
         resize();
         if (rafId === null) loop();
@@ -207,6 +218,16 @@
   document.getElementById('zoomIn').addEventListener('click', function () { setZoom(zoom * 1.5); });
   document.getElementById('zoomOut').addEventListener('click', function () { setZoom(zoom / 1.5); });
   lockBtn.addEventListener('click', toggleLock);
+  document.getElementById('torchBtn').addEventListener('click', async function () {
+    if (!camTrack) return;
+    torchOn = !torchOn;
+    try {
+      await camTrack.applyConstraints({ advanced: [{ torch: torchOn }] });
+      document.getElementById('torchBtn').classList.toggle('torchOn', torchOn);
+    } catch (e) {
+      torchOn = !torchOn;
+    }
+  });
   document.getElementById('ocrClose').addEventListener('click', function () { ocr.style.display = 'none'; });
 
   function loadTesseract() {
