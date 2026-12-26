@@ -1,5 +1,7 @@
 # lente-ingrandimento
 
+Licenza: [MIT](LICENSE) — uso libero anche commerciale, basta citare l'autore originale.
+
 Aiuto visivo per ipovedenti: una lente di ingrandimento semplice, senza pubblicità e senza funzioni inutili.
 
 ## Cosa fa
