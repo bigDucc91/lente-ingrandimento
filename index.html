@@ -82,9 +82,11 @@
     position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%);
     touch-action: none; cursor: crosshair;
   }
-  #cropRect {
-    position: fixed; border: 3px solid #ffd400; background: rgba(255,212,0,.15);
-    display: none; pointer-events: none; z-index: 36;
+  #cropLines { position: fixed; inset: 0; z-index: 36; pointer-events: none; }
+  .handle {
+    position: fixed; width: 32px; height: 32px; border-radius: 50%;
+    background: #ffd400; border: 3px solid #101014; z-index: 37;
+    display: none; touch-action: none;
   }
   #cropBar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 37;
@@ -122,9 +124,10 @@
 </div>
 <div id="spinner"><div class="ring"></div><div>Sto leggendo il testo…</div></div>
 <div id="cropOv">
-  <div id="cropHint">Trascina un rettangolo sulla parte da leggere — oppure premi direttamente "Leggi testo" per tutta la schermata</div>
+  <div id="cropHint">Trascina un rettangolo sulla parte da leggere, poi sposta gli angoli gialli per raddrizzare la pagina — oppure premi "Leggi testo" per tutta la schermata</div>
   <canvas id="cropView"></canvas>
-  <div id="cropRect"></div>
+  <canvas id="cropLines"></canvas>
+  <div class="handle" id="h0"></div><div class="handle" id="h1"></div><div class="handle" id="h2"></div><div class="handle" id="h3"></div>
   <div id="cropBar">
     <button class="btn" id="cropCancel">Annulla</button>
     <button class="btn primary" id="cropRead">Leggi testo</button>
@@ -318,8 +321,70 @@
 
   var cropOv = document.getElementById('cropOv');
   var cropView = document.getElementById('cropView');
-  var cropRect = document.getElementById('cropRect');
-  var frameCanvas = null, sel = null, dragStart = null;
+  var cropLines = document.getElementById('cropLines');
+  var handles = [0, 1, 2, 3].map(function (i) { return document.getElementById('h' + i); });
+  var frameCanvas = null, quad = null, dragStart = null, activeHandle = -1;
+
+  function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+  function quadArea(q) {
+    return Math.abs((q[0].x * q[1].y - q[1].x * q[0].y) + (q[1].x * q[2].y - q[2].x * q[1].y) +
+      (q[2].x * q[3].y - q[3].x * q[2].y) + (q[3].x * q[0].y - q[0].x * q[3].y)) / 2;
+  }
+
+  function cropClientPos(p) {
+    var r = cropView.getBoundingClientRect();
+    return { x: r.left + p.x, y: r.top + p.y };
+  }
+
+  function drawQuad() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cropLines.width = window.innerWidth * dpr;
+    cropLines.height = window.innerHeight * dpr;
+    cropLines.style.width = window.innerWidth + 'px';
+    cropLines.style.height = window.innerHeight + 'px';
+    var cx = cropLines.getContext('2d');
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    if (!quad) return;
+    cx.beginPath();
+    for (var i = 0; i < 4; i++) {
+      var p = cropClientPos(quad[i]);
+      if (i === 0) cx.moveTo(p.x, p.y); else cx.lineTo(p.x, p.y);
+    }
+    cx.closePath();
+    cx.fillStyle = 'rgba(255,212,0,.12)';
+    cx.fill();
+    cx.strokeStyle = '#ffd400';
+    cx.lineWidth = 3;
+    cx.stroke();
+    for (var j = 0; j < 4; j++) {
+      var q = cropClientPos(quad[j]);
+      handles[j].style.display = 'block';
+      handles[j].style.left = (q.x - 16) + 'px';
+      handles[j].style.top = (q.y - 16) + 'px';
+    }
+  }
+
+  function clampToView(p) {
+    var r = cropView.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(r.width, p.x)),
+      y: Math.max(0, Math.min(r.height, p.y))
+    };
+  }
+
+  function setQuadFromDrag(x0, y0, x1, y1) {
+    var x = Math.min(x0, x1), y = Math.min(y0, y1);
+    var w = Math.abs(x1 - x0), h = Math.abs(y1 - y0);
+    quad = [{ x: x, y: y }, { x: x + w, y: y }, { x: x + w, y: y + h }, { x: x, y: y + h }];
+    drawQuad();
+  }
+
+  function eventPoint(e) {
+    var t = e.touches ? e.touches[0] : e;
+    var r = cropView.getBoundingClientRect();
+    return { cx: t.clientX, cy: t.clientY, x: t.clientX - r.left, y: t.clientY - r.top };
+  }
 
   function openCrop() {
     frameCanvas = document.createElement('canvas');
@@ -332,66 +397,134 @@
     cropView.style.width = (frameCanvas.width * scale) + 'px';
     cropView.style.height = (frameCanvas.height * scale) + 'px';
     cropView.getContext('2d').drawImage(frameCanvas, 0, 0);
-    sel = null;
+    quad = null;
     dragStart = null;
-    cropRect.style.display = 'none';
+    activeHandle = -1;
+    for (var i = 0; i < 4; i++) handles[i].style.display = 'none';
+    drawQuad();
     cropOv.style.display = 'block';
   }
 
-  function updateRect(clientX, clientY) {
-    var r = cropView.getBoundingClientRect();
-    sel.x1 = clientX - r.left;
-    sel.y1 = clientY - r.top;
-    var x = Math.min(sel.x0, sel.x1), y = Math.min(sel.y0, sel.y1);
-    var w = Math.abs(sel.x1 - sel.x0), h = Math.abs(sel.y1 - sel.y0);
-    cropRect.style.display = 'block';
-    cropRect.style.left = (r.left + x) + 'px';
-    cropRect.style.top = (r.top + y) + 'px';
-    cropRect.style.width = w + 'px';
-    cropRect.style.height = h + 'px';
-  }
-
   cropView.addEventListener('touchstart', function (e) {
-    var t = e.touches[0];
-    var r = cropView.getBoundingClientRect();
-    dragStart = { x: t.clientX, y: t.clientY };
-    sel = { x0: t.clientX - r.left, y0: t.clientY - r.top, x1: t.clientX - r.left, y1: t.clientY - r.top };
-    updateRect(t.clientX, t.clientY);
+    var p = eventPoint(e);
+    dragStart = { x: p.x, y: p.y };
+    setQuadFromDrag(p.x, p.y, p.x, p.y);
     e.preventDefault();
   }, { passive: false });
   cropView.addEventListener('touchmove', function (e) {
-    if (!dragStart || !sel) return;
-    updateRect(e.touches[0].clientX, e.touches[0].clientY);
+    if (!dragStart) return;
+    var p = eventPoint(e);
+    setQuadFromDrag(dragStart.x, dragStart.y, p.x, p.y);
     e.preventDefault();
   }, { passive: false });
-  cropView.addEventListener('touchend', function () { dragStart = null; });
   cropView.addEventListener('mousedown', function (e) {
-    var r = cropView.getBoundingClientRect();
-    dragStart = { x: e.clientX, y: e.clientY };
-    sel = { x0: e.clientX - r.left, y0: e.clientY - r.top, x1: e.clientX - r.left, y1: e.clientY - r.top };
-    updateRect(e.clientX, e.clientY);
+    var p = eventPoint(e);
+    dragStart = { x: p.x, y: p.y };
+    setQuadFromDrag(p.x, p.y, p.x, p.y);
   });
   cropView.addEventListener('mousemove', function (e) {
-    if (!dragStart || !sel) return;
-    updateRect(e.clientX, e.clientY);
+    if (!dragStart) return;
+    var p = eventPoint(e);
+    setQuadFromDrag(dragStart.x, dragStart.y, p.x, p.y);
   });
-  window.addEventListener('mouseup', function () { dragStart = null; });
+
+  handles.forEach(function (h, i) {
+    h.addEventListener('touchstart', function (e) { activeHandle = i; e.preventDefault(); e.stopPropagation(); }, { passive: false });
+    h.addEventListener('mousedown', function (e) { activeHandle = i; e.stopPropagation(); });
+  });
+
+  window.addEventListener('touchmove', function (e) {
+    if (activeHandle >= 0 && quad) {
+      var p = eventPoint(e);
+      quad[activeHandle] = clampToView({ x: p.x, y: p.y });
+      drawQuad();
+      e.preventDefault();
+    }
+  }, { passive: false });
+  window.addEventListener('mousemove', function (e) {
+    if (activeHandle >= 0 && quad) {
+      var p = eventPoint(e);
+      quad[activeHandle] = clampToView({ x: p.x, y: p.y });
+      drawQuad();
+    }
+  });
+  window.addEventListener('touchend', function () { dragStart = null; activeHandle = -1; });
+  window.addEventListener('mouseup', function () { dragStart = null; activeHandle = -1; });
 
   document.getElementById('cropCancel').addEventListener('click', function () {
     cropOv.style.display = 'none';
   });
 
+  function solve8(A, b) {
+    var n = 8;
+    for (var col = 0; col < n; col++) {
+      var piv = col;
+      for (var row = col + 1; row < n; row++) if (Math.abs(A[row][col]) > Math.abs(A[piv][col])) piv = row;
+      var ta = A[col]; A[col] = A[piv]; A[piv] = ta;
+      var tb = b[col]; b[col] = b[piv]; b[piv] = tb;
+      for (var r = 0; r < n; r++) {
+        if (r === col) continue;
+        var f = A[r][col] / A[col][col];
+        for (var c = col; c < n; c++) A[r][c] -= f * A[col][c];
+        b[r] -= f * b[col];
+      }
+    }
+    var x = [];
+    for (var i = 0; i < n; i++) x.push(b[i] / A[i][i]);
+    return x;
+  }
+
+  function homography(src, dst) {
+    var A = [], b = [];
+    for (var i = 0; i < 4; i++) {
+      var s = src[i], d = dst[i];
+      A.push([s.x, s.y, 1, 0, 0, 0, -d.x * s.x, -d.x * s.y]); b.push(d.x);
+      A.push([0, 0, 0, s.x, s.y, 1, -d.y * s.x, -d.y * s.y]); b.push(d.y);
+    }
+    var h = solve8(A, b);
+    return [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1];
+  }
+
+  function warpPerspective(src, Hm, W, H) {
+    var out = document.createElement('canvas');
+    out.width = W;
+    out.height = H;
+    var octx = out.getContext('2d');
+    var img = octx.createImageData(W, H);
+    var sdata = src.getContext('2d').getImageData(0, 0, src.width, src.height).data;
+    var sw = src.width, sh = src.height;
+    for (var y = 0; y < H; y++) {
+      for (var x = 0; x < W; x++) {
+        var d = Hm[6] * x + Hm[7] * y + Hm[8];
+        var sx = (Hm[0] * x + Hm[1] * y + Hm[2]) / d;
+        var sy = (Hm[3] * x + Hm[4] * y + Hm[5]) / d;
+        var off = (y * W + x) * 4;
+        var x0 = Math.floor(sx), y0 = Math.floor(sy);
+        if (x0 < 0 || y0 < 0 || x0 >= sw - 1 || y0 >= sh - 1) { img.data[off + 3] = 0; continue; }
+        var fx = sx - x0, fy = sy - y0;
+        var i00 = (y0 * sw + x0) * 4, i10 = i00 + 4, i01 = i00 + sw * 4, i11 = i01 + 4;
+        for (var c = 0; c < 4; c++) {
+          img.data[off + c] = sdata[i00 + c] * (1 - fx) * (1 - fy) + sdata[i10 + c] * fx * (1 - fy) +
+            sdata[i01 + c] * (1 - fx) * fy + sdata[i11 + c] * fx * fy;
+        }
+      }
+    }
+    octx.putImageData(img, 0, 0);
+    return out;
+  }
+
   document.getElementById('cropRead').addEventListener('click', function () {
     var out = frameCanvas;
-    if (sel && Math.abs(sel.x1 - sel.x0) > 20 && Math.abs(sel.y1 - sel.y0) > 20) {
+    if (quad && quadArea(quad) > 400) {
       var r = cropView.getBoundingClientRect();
       var kx = frameCanvas.width / r.width, ky = frameCanvas.height / r.height;
-      var x = Math.min(sel.x0, sel.x1) * kx, y = Math.min(sel.y0, sel.y1) * ky;
-      var w = Math.abs(sel.x1 - sel.x0) * kx, h = Math.abs(sel.y1 - sel.y0) * ky;
-      out = document.createElement('canvas');
-      out.width = Math.max(1, Math.round(w));
-      out.height = Math.max(1, Math.round(h));
-      out.getContext('2d').drawImage(frameCanvas, x, y, w, h, 0, 0, out.width, out.height);
+      var srcPts = quad.map(function (p) { return { x: p.x * kx, y: p.y * ky }; });
+      var W = Math.round((dist(srcPts[0], srcPts[1]) + dist(srcPts[3], srcPts[2])) / 2);
+      var H = Math.round((dist(srcPts[0], srcPts[3]) + dist(srcPts[1], srcPts[2])) / 2);
+      W = Math.max(50, Math.min(W, 2400));
+      H = Math.max(50, Math.min(H, 2400));
+      var dstPts = [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }];
+      out = warpPerspective(frameCanvas, homography(dstPts, srcPts), W, H);
     }
     cropOv.style.display = 'none';
     runOcr(out);
