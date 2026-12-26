@@ -7,7 +7,8 @@ Aiuto visivo per ipovedenti: una lente di ingrandimento semplice, senza pubblici
 - Si apre direttamente sulla fotocamera, a tutto schermo
 - Zoom digitale fino a 8× (pinch con due dita, doppio tocco per alternare 1×/3×, pulsanti − e +)
 - **Blocca** l'inquadratura con un tocco (di nuovo per sbloccare)
-- **Leggi testo**: riconosce il testo in italiano (OCR on-device) e lo mostra ingrandito; le parole con lettura incerta sono evidenziate in giallo
+- **Leggi testo**: riconosce il testo in italiano (OCR on-device) provando 4 rotazioni (0/90/180/270) e scegliendo il risultato migliore, così funziona sia in verticale sia in orizzontale; le parole con lettura incerta sono evidenziate in giallo
+- **🔦 Flash**: pulsante in alto a sinistra, separato dai controlli principali per evitare tocchi involontari; nascosto automaticamente se il telefono non supporta la torcia
 - Nessuna immagine viene salvata sul telefono: i fotogrammi vivono solo in memoria e vengono scartati alla chiusura
 - Nessuna pubblicità, nessun tracciamento, nessuna connessione a server esterni (l'OCR gira sul dispositivo)
 
