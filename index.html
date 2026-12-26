@@ -77,6 +77,26 @@
     animation: spin 1s linear infinite;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
+  #cropOv { position: fixed; inset: 0; z-index: 35; display: none; background: #000; }
+  #cropView {
+    position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%);
+    touch-action: none; cursor: crosshair;
+  }
+  #cropRect {
+    position: fixed; border: 3px solid #ffd400; background: rgba(255,212,0,.15);
+    display: none; pointer-events: none; z-index: 36;
+  }
+  #cropBar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 37;
+    display: flex; gap: 10px; justify-content: center;
+    padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, rgba(0,0,0,.8) 40%);
+  }
+  #cropHint {
+    position: fixed; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0; z-index: 37;
+    text-align: center; color: #ffd400; font-size: 1.1rem; font-weight: 600;
+    text-shadow: 0 1px 4px #000; pointer-events: none; padding: 0 16px;
+  }
 </style>
 </head>
 <body>
@@ -101,6 +121,15 @@
   <div id="ocrBody"></div>
 </div>
 <div id="spinner"><div class="ring"></div><div>Sto leggendo il testo…</div></div>
+<div id="cropOv">
+  <div id="cropHint">Trascina un rettangolo sulla parte da leggere — oppure premi direttamente "Leggi testo" per tutta la schermata</div>
+  <canvas id="cropView"></canvas>
+  <div id="cropRect"></div>
+  <div id="cropBar">
+    <button class="btn" id="cropCancel">Annulla</button>
+    <button class="btn primary" id="cropRead">Leggi testo</button>
+  </div>
+</div>
 <script>
 (function () {
   'use strict';
@@ -287,15 +316,94 @@
     return (sum / words.length) * Math.min(words.length, 50);
   }
 
-  document.getElementById('readBtn').addEventListener('click', async function () {
+  var cropOv = document.getElementById('cropOv');
+  var cropView = document.getElementById('cropView');
+  var cropRect = document.getElementById('cropRect');
+  var frameCanvas = null, sel = null, dragStart = null;
+
+  function openCrop() {
+    frameCanvas = document.createElement('canvas');
+    frameCanvas.width = canvas.width;
+    frameCanvas.height = canvas.height;
+    frameCanvas.getContext('2d').drawImage(canvas, 0, 0);
+    var scale = Math.min(window.innerWidth * 0.96 / frameCanvas.width, window.innerHeight * 0.72 / frameCanvas.height, 1);
+    cropView.width = frameCanvas.width;
+    cropView.height = frameCanvas.height;
+    cropView.style.width = (frameCanvas.width * scale) + 'px';
+    cropView.style.height = (frameCanvas.height * scale) + 'px';
+    cropView.getContext('2d').drawImage(frameCanvas, 0, 0);
+    sel = null;
+    dragStart = null;
+    cropRect.style.display = 'none';
+    cropOv.style.display = 'block';
+  }
+
+  function updateRect(clientX, clientY) {
+    var r = cropView.getBoundingClientRect();
+    sel.x1 = clientX - r.left;
+    sel.y1 = clientY - r.top;
+    var x = Math.min(sel.x0, sel.x1), y = Math.min(sel.y0, sel.y1);
+    var w = Math.abs(sel.x1 - sel.x0), h = Math.abs(sel.y1 - sel.y0);
+    cropRect.style.display = 'block';
+    cropRect.style.left = (r.left + x) + 'px';
+    cropRect.style.top = (r.top + y) + 'px';
+    cropRect.style.width = w + 'px';
+    cropRect.style.height = h + 'px';
+  }
+
+  cropView.addEventListener('touchstart', function (e) {
+    var t = e.touches[0];
+    var r = cropView.getBoundingClientRect();
+    dragStart = { x: t.clientX, y: t.clientY };
+    sel = { x0: t.clientX - r.left, y0: t.clientY - r.top, x1: t.clientX - r.left, y1: t.clientY - r.top };
+    updateRect(t.clientX, t.clientY);
+    e.preventDefault();
+  }, { passive: false });
+  cropView.addEventListener('touchmove', function (e) {
+    if (!dragStart || !sel) return;
+    updateRect(e.touches[0].clientX, e.touches[0].clientY);
+    e.preventDefault();
+  }, { passive: false });
+  cropView.addEventListener('touchend', function () { dragStart = null; });
+  cropView.addEventListener('mousedown', function (e) {
+    var r = cropView.getBoundingClientRect();
+    dragStart = { x: e.clientX, y: e.clientY };
+    sel = { x0: e.clientX - r.left, y0: e.clientY - r.top, x1: e.clientX - r.left, y1: e.clientY - r.top };
+    updateRect(e.clientX, e.clientY);
+  });
+  cropView.addEventListener('mousemove', function (e) {
+    if (!dragStart || !sel) return;
+    updateRect(e.clientX, e.clientY);
+  });
+  window.addEventListener('mouseup', function () { dragStart = null; });
+
+  document.getElementById('cropCancel').addEventListener('click', function () {
+    cropOv.style.display = 'none';
+  });
+
+  document.getElementById('cropRead').addEventListener('click', function () {
+    var out = frameCanvas;
+    if (sel && Math.abs(sel.x1 - sel.x0) > 20 && Math.abs(sel.y1 - sel.y0) > 20) {
+      var r = cropView.getBoundingClientRect();
+      var kx = frameCanvas.width / r.width, ky = frameCanvas.height / r.height;
+      var x = Math.min(sel.x0, sel.x1) * kx, y = Math.min(sel.y0, sel.y1) * ky;
+      var w = Math.abs(sel.x1 - sel.x0) * kx, h = Math.abs(sel.y1 - sel.y0) * ky;
+      out = document.createElement('canvas');
+      out.width = Math.max(1, Math.round(w));
+      out.height = Math.max(1, Math.round(h));
+      out.getContext('2d').drawImage(frameCanvas, x, y, w, h, 0, 0, out.width, out.height);
+    }
+    cropOv.style.display = 'none';
+    runOcr(out);
+  });
+
+  document.getElementById('readBtn').addEventListener('click', openCrop);
+
+  async function runOcr(src) {
     try {
       spinner.style.display = 'flex';
       await loadTesseract();
       if (!worker) worker = await Tesseract.createWorker('ita');
-      var src = document.createElement('canvas');
-      src.width = canvas.width;
-      src.height = canvas.height;
-      src.getContext('2d').drawImage(canvas, 0, 0);
       var angles = [0, 90, 180, 270];
       var best = null;
       for (var i = 0; i < angles.length; i++) {
@@ -317,7 +425,7 @@
     } finally {
       spinner.style.display = 'none';
     }
-  });
+  }
 
   window.addEventListener('resize', resize);
   if ('serviceWorker' in navigator) {
