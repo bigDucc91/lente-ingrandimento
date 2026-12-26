@@ -247,14 +247,47 @@
     }).join('');
   }
 
+  function rotateCanvas(src, angle) {
+    var c = document.createElement('canvas');
+    var w = src.width, h = src.height;
+    if (angle === 90 || angle === 270) { c.width = h; c.height = w; }
+    else { c.width = w; c.height = h; }
+    var cx = c.getContext('2d');
+    cx.translate(c.width / 2, c.height / 2);
+    cx.rotate(angle * Math.PI / 180);
+    cx.drawImage(src, -w / 2, -h / 2);
+    return c;
+  }
+
+  function scoreWords(words) {
+    if (!words || !words.length) return 0;
+    var sum = 0;
+    words.forEach(function (w) { sum += w.confidence; });
+    return (sum / words.length) * Math.min(words.length, 50);
+  }
+
   document.getElementById('readBtn').addEventListener('click', async function () {
     try {
       spinner.style.display = 'flex';
       await loadTesseract();
       if (!worker) worker = await Tesseract.createWorker('ita');
-      var img = canvas.toDataURL('image/png');
-      var result = await worker.recognize(img);
-      var data = result.data;
+      var src = document.createElement('canvas');
+      src.width = canvas.width;
+      src.height = canvas.height;
+      src.getContext('2d').drawImage(canvas, 0, 0);
+      var angles = [0, 90, 180, 270];
+      var best = null;
+      for (var i = 0; i < angles.length; i++) {
+        var res = await worker.recognize(rotateCanvas(src, angles[i]));
+        var score = scoreWords(res.data.words);
+        if (!best || score > best.score) best = { data: res.data, score: score };
+        if (angles[i] === 0 && res.data.words && res.data.words.length >= 3) {
+          var sum0 = 0;
+          res.data.words.forEach(function (w) { sum0 += w.confidence; });
+          if (sum0 / res.data.words.length >= 80) break;
+        }
+      }
+      var data = best.data;
       ocrBody.innerHTML = (data.words && data.words.length) ? renderWords(data.words) : escapeHtml(data.text || 'Nessun testo riconosciuto.');
       ocr.style.display = 'flex';
     } catch (err) {
