@@ -128,56 +128,61 @@
 <div id="zoomBadge">1×</div>
 <div id="bar">
   <button class="btn" id="zoomOut" aria-label="Riduci zoom">−</button>
-  <button class="btn" id="lockBtn">Blocca</button>
-  <button class="btn primary" id="readBtn">Leggi testo</button>
+  <button class="btn" id="lockBtn" data-i18n="lock">Blocca</button>
+  <button class="btn primary" id="readBtn" data-i18n="read">Leggi testo</button>
   <button class="btn" id="zoomIn" aria-label="Aumenta zoom">+</button>
 </div>
 <div id="msg"></div>
 <div id="ocr">
   <div id="ocrHead">
-    <span id="ocrTitle">Testo letto</span>
-    <button id="ocrClose">Chiudi ✕</button>
+    <span id="ocrTitle" data-i18n="ocrTitle">Testo letto</span>
+    <button id="ocrClose" data-i18n="close">Chiudi ✕</button>
   </div>
   <div id="ocrBody"></div>
 </div>
-<div id="spinner"><div class="ring"></div><div>Sto leggendo il testo…</div></div>
+<div id="spinner"><div class="ring"></div><div data-i18n="reading">Sto leggendo il testo…</div></div>
 <div id="setOv">
   <div id="setPanel">
-    <div id="setHead"><span>Impostazioni</span><button id="setClose">Chiudi ✕</button></div>
-    <div class="setRow"><label for="setTheme">Colori</label>
+    <div id="setHead"><span data-i18n="settings">Impostazioni</span><button id="setClose" data-i18n="close">Chiudi ✕</button></div>
+    <div class="setRow"><label for="setUILang" data-i18n="uiLang">Lingua app</label>
+      <select id="setUILang">
+        <option value="it" data-i18n="langIt">Italiano</option>
+        <option value="en" data-i18n="langEn">Inglese</option>
+      </select></div>
+    <div class="setRow"><label for="setTheme" data-i18n="theme">Colori</label>
       <select id="setTheme">
-        <option value="giallo">Giallo (consigliato)</option>
-        <option value="bianco">Bianco alto contrasto</option>
-        <option value="azzurro">Azzurro</option>
-        <option value="verde">Verde</option>
+        <option value="giallo" data-i18n="optThemeGiallo">Giallo (consigliato)</option>
+        <option value="bianco" data-i18n="optThemeBianco">Bianco alto contrasto</option>
+        <option value="azzurro" data-i18n="optThemeAzzurro">Azzurro</option>
+        <option value="verde" data-i18n="optThemeVerde">Verde</option>
       </select></div>
-    <div class="setRow"><label for="setMode">Lettura testo</label>
+    <div class="setRow"><label for="setMode" data-i18n="mode">Lettura testo</label>
       <select id="setMode">
-        <option value="rect">Solo rettangolo (semplice)</option>
-        <option value="quad">Rettangolo con angoli mobili (avanzata)</option>
-        <option value="full">Tutto lo schermo, senza riquadro</option>
+        <option value="rect" data-i18n="optModeRect">Solo rettangolo (semplice)</option>
+        <option value="quad" data-i18n="optModeQuad">Rettangolo con angoli mobili (avanzata)</option>
+        <option value="full" data-i18n="optModeFull">Tutto lo schermo, senza riquadro</option>
       </select></div>
-    <div class="setRow"><label for="setLang">Lingua OCR</label>
+    <div class="setRow"><label for="setLang" data-i18n="ocrLang">Lingua del testo da leggere (OCR)</label>
       <select id="setLang">
-        <option value="ita">Italiano</option>
-        <option value="eng">Inglese</option>
-        <option value="ita+eng">Italiano + Inglese</option>
+        <option value="ita" data-i18n="langIt">Italiano</option>
+        <option value="eng" data-i18n="langEn">Inglese</option>
+        <option value="ita+eng" data-i18n="optLangBoth">Italiano + Inglese</option>
       </select></div>
-    <div class="setRow"><label for="setFlash">Flash automatico all'avvio</label>
+    <div class="setRow"><label for="setFlash" data-i18n="flashAuto">Flash automatico all'avvio</label>
       <select id="setFlash">
-        <option value="0">No</option>
-        <option value="1">Sì</option>
+        <option value="0" data-i18n="no">No</option>
+        <option value="1" data-i18n="yes">Sì</option>
       </select></div>
   </div>
 </div>
 <div id="cropOv">
-  <div id="cropHint">Trascina un rettangolo sulla parte da leggere, poi sposta gli angoli gialli per raddrizzare la pagina — oppure premi "Leggi testo" per tutta la schermata</div>
+  <div id="cropHint" data-i18n="hint">Trascina un rettangolo sulla parte da leggere, poi sposta gli angoli per raddrizzare la pagina — oppure premi "Leggi testo" per tutta la schermata</div>
   <canvas id="cropView"></canvas>
   <canvas id="cropLines"></canvas>
   <div class="handle" id="h0"></div><div class="handle" id="h1"></div><div class="handle" id="h2"></div><div class="handle" id="h3"></div>
   <div id="cropBar">
-    <button class="btn" id="cropCancel">Annulla</button>
-    <button class="btn primary" id="cropRead">Leggi testo</button>
+    <button class="btn" id="cropCancel" data-i18n="cancel">Annulla</button>
+    <button class="btn primary" id="cropRead" data-i18n="read">Leggi testo</button>
   </div>
 </div>
 <script>
@@ -195,7 +200,7 @@
   var zoom = 1, locked = false, rafId = null;
   var camTrack = null, torchOn = false;
   var THEMES = { giallo: '#ffd400', bianco: '#ffffff', azzurro: '#4da3ff', verde: '#4ade80' };
-  var DEFAULTS = { theme: 'giallo', ocrMode: 'rect', lang: 'ita', flashAuto: false };
+  var DEFAULTS = { theme: 'giallo', ocrMode: 'rect', lang: 'ita', flashAuto: false, uiLang: 'it' };
   var settings = DEFAULTS;
   try {
     var saved = JSON.parse(localStorage.getItem('lente-settings') || 'null');
@@ -205,10 +210,48 @@
   function applyTheme() {
     document.documentElement.style.setProperty('--accent', THEMES[settings.theme] || THEMES.giallo);
   }
+  var STRINGS = {
+    it: {
+      title: 'Lente', lock: 'Blocca', unlock: 'Sblocca', read: 'Leggi testo', close: 'Chiudi ✕', cancel: 'Annulla',
+      ocrTitle: 'Testo letto', reading: 'Sto leggendo il testo…', noText: 'Nessun testo riconosciuto.',
+      readError: 'Non sono riuscito a leggere il testo. Avvicina la fotocamera o aumenta lo zoom, poi riprova.',
+      camError: 'Non riesco ad aprire la fotocamera.<br>Controlla i permessi e riprova.', retry: 'Riprova',
+      hint: 'Trascina un rettangolo sulla parte da leggere, poi sposta gli angoli per raddrizzare la pagina — oppure premi "Leggi testo" per tutta la schermata',
+      settings: 'Impostazioni', uiLang: 'Lingua app', theme: 'Colori', mode: 'Lettura testo',
+      ocrLang: 'Lingua del testo da leggere (OCR)', flashAuto: 'Flash automatico all\u2019avvio',
+      langIt: 'Italiano', langEn: 'Inglese', optLangBoth: 'Italiano + Inglese',
+      optThemeGiallo: 'Giallo (consigliato)', optThemeBianco: 'Bianco alto contrasto', optThemeAzzurro: 'Azzurro', optThemeVerde: 'Verde',
+      optModeRect: 'Solo rettangolo (semplice)', optModeQuad: 'Rettangolo con angoli mobili (avanzata)', optModeFull: 'Tutto lo schermo, senza riquadro',
+      yes: 'Sì', no: 'No'
+    },
+    en: {
+      title: 'Magnifier', lock: 'Lock', unlock: 'Unlock', read: 'Read text', close: 'Close ✕', cancel: 'Cancel',
+      ocrTitle: 'Recognized text', reading: 'Reading the text…', noText: 'No text recognized.',
+      readError: 'I could not read the text. Move the camera closer or zoom in, then try again.',
+      camError: 'Cannot open the camera.<br>Check permissions and try again.', retry: 'Retry',
+      hint: 'Drag a rectangle over the part to read, then move the corners to straighten the page — or press "Read text" for the whole screen',
+      settings: 'Settings', uiLang: 'App language', theme: 'Colors', mode: 'Text reading',
+      ocrLang: 'Language of the text to read (OCR)', flashAuto: 'Auto flash on startup',
+      langIt: 'Italian', langEn: 'English', optLangBoth: 'Italian + English',
+      optThemeGiallo: 'Yellow (recommended)', optThemeBianco: 'High-contrast white', optThemeAzzurro: 'Blue', optThemeVerde: 'Green',
+      optModeRect: 'Rectangle only (simple)', optModeQuad: 'Rectangle with movable corners (advanced)', optModeFull: 'Whole screen, no crop',
+      yes: 'Yes', no: 'No'
+    }
+  };
+  function S() { return STRINGS[settings.uiLang] || STRINGS.it; }
+  function applyUILang() {
+    var s = S();
+    document.title = s.title;
+    var els = document.querySelectorAll('[data-i18n]');
+    for (var i = 0; i < els.length; i++) els[i].textContent = s[els[i].getAttribute('data-i18n')] || els[i].textContent;
+    lockBtn.textContent = locked ? s.unlock : s.lock;
+  }
   applyTheme();
+  applyUILang();
 
   var setOv = document.getElementById('setOv');
   document.getElementById('setBtn').addEventListener('click', function () {
+    document.getElementById('setUILang').value = settings.uiLang;
     document.getElementById('setTheme').value = settings.theme;
     document.getElementById('setMode').value = settings.ocrMode;
     document.getElementById('setLang').value = settings.lang;
@@ -216,6 +259,7 @@
     setOv.style.display = 'flex';
   });
   document.getElementById('setClose').addEventListener('click', function () { setOv.style.display = 'none'; });
+  document.getElementById('setUILang').addEventListener('change', function (e) { settings.uiLang = e.target.value; saveSettings(); applyUILang(); });
   document.getElementById('setTheme').addEventListener('change', function (e) { settings.theme = e.target.value; saveSettings(); applyTheme(); });
   document.getElementById('setMode').addEventListener('change', function (e) { settings.ocrMode = e.target.value; saveSettings(); });
   document.getElementById('setLang').addEventListener('change', async function (e) {
@@ -281,13 +325,13 @@
         if (rafId === null) loop();
       };
     }).catch(function () {
-      showMsg('Non riesco ad aprire la fotocamera.<br>Controlla i permessi e riprova.<br><button class="btn primary" onclick="location.reload()">Riprova</button>');
+      showMsg(S().camError + '<br><button class="btn primary" onclick="location.reload()">' + S().retry + '</button>');
     });
   }
 
   function toggleLock() {
     locked = !locked;
-    lockBtn.textContent = locked ? 'Sblocca' : 'Blocca';
+    lockBtn.textContent = locked ? S().unlock : S().lock;
     lockBtn.classList.toggle('locked', locked);
     if (!locked && rafId === null) loop();
     if (locked) { cancelAnimationFrame(rafId); rafId = null; drawFrame(); }
@@ -649,10 +693,10 @@
         }
       }
       var data = best.data;
-      ocrBody.innerHTML = (data.words && data.words.length) ? renderWords(data.words) : escapeHtml(data.text || 'Nessun testo riconosciuto.');
+      ocrBody.innerHTML = (data.words && data.words.length) ? renderWords(data.words) : escapeHtml(data.text || S().noText);
       ocr.style.display = 'flex';
     } catch (err) {
-      ocrBody.innerHTML = '<span class="ln">Non sono riuscito a leggere il testo. Avvicina la fotocamera o aumenta lo zoom, poi riprova.</span>';
+      ocrBody.innerHTML = '<span class="ln">' + escapeHtml(S().readError) + '</span>';
       ocr.style.display = 'flex';
     } finally {
       spinner.style.display = 'none';
