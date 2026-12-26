@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#101014">
+<title>Lente</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; background: #101014; }
+  body { font-family: system-ui, -apple-system, sans-serif; color: #fff; }
+  #stage { position: fixed; inset: 0; touch-action: none; }
+  #cam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+  #view { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #zoomBadge {
+    position: fixed; top: max(12px, env(safe-area-inset-top)); right: 14px;
+    background: rgba(0,0,0,.55); color: #ffd400; font-weight: 700;
+    font-size: 1.1rem; padding: 8px 14px; border-radius: 999px;
+    pointer-events: none; z-index: 5;
+  }
+  #bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    display: flex; gap: 10px; justify-content: center; align-items: center;
+    padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, rgba(0,0,0,.75) 35%);
+  }
+  .btn {
+    min-width: 64px; min-height: 64px; padding: 0 18px;
+    font-size: 1.35rem; font-weight: 700; color: #fff;
+    background: #26262e; border: 2px solid #3a3a44; border-radius: 18px;
+    cursor: pointer; user-select: none; -webkit-user-select: none;
+  }
+  .btn:active { transform: scale(.96); }
+  .btn.primary { background: #ffd400; color: #101014; border-color: #ffd400; flex: 1 1 auto; max-width: 260px; }
+  .btn.locked { background: #ffd400; color: #101014; border-color: #ffd400; }
+  #msg {
+    position: fixed; inset: 0; z-index: 20; display: none;
+    align-items: center; justify-content: center; text-align: center;
+    background: #101014; padding: 32px; font-size: 1.3rem; line-height: 1.5;
+  }
+  #msg .btn { margin-top: 24px; }
+  #ocr {
+    position: fixed; inset: 0; z-index: 30; display: none;
+    background: #fff; color: #000; flex-direction: column;
+  }
+  #ocrHead {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; border-bottom: 2px solid #ddd;
+  }
+  #ocrTitle { font-size: 1.2rem; font-weight: 700; }
+  #ocrClose {
+    min-width: 56px; min-height: 56px; font-size: 1.3rem; font-weight: 700;
+    border: 2px solid #000; background: #fff; border-radius: 14px; cursor: pointer;
+  }
+  #ocrBody {
+    flex: 1; overflow-y: auto; padding: 20px 18px 40px;
+    font-size: clamp(1.5rem, 6vw, 2.2rem); line-height: 1.55; font-weight: 500;
+  }
+  #ocrBody mark { background: #ffe58a; color: #000; border-radius: 4px; padding: 0 2px; }
+  #ocrBody .ln { display: block; margin-bottom: .35em; }
+  #spinner {
+    position: fixed; inset: 0; z-index: 40; display: none;
+    align-items: center; justify-content: center; flex-direction: column; gap: 18px;
+    background: rgba(0,0,0,.82); font-size: 1.4rem; font-weight: 600; text-align: center; padding: 24px;
+  }
+  #spinner .ring {
+    width: 56px; height: 56px; border-radius: 50%;
+    border: 6px solid #3a3a44; border-top-color: #ffd400;
+    animation: spin 1s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="cam" autoplay muted playsinline></video>
+  <canvas id="view"></canvas>
+</div>
+<div id="zoomBadge">1×</div>
+<div id="bar">
+  <button class="btn" id="zoomOut" aria-label="Riduci zoom">−</button>
+  <button class="btn" id="lockBtn">Blocca</button>
+  <button class="btn primary" id="readBtn">Leggi testo</button>
+  <button class="btn" id="zoomIn" aria-label="Aumenta zoom">+</button>
+</div>
+<div id="msg"></div>
+<div id="ocr">
+  <div id="ocrHead">
+    <span id="ocrTitle">Testo letto</span>
+    <button id="ocrClose">Chiudi ✕</button>
+  </div>
+  <div id="ocrBody"></div>
+</div>
+<div id="spinner"><div class="ring"></div><div>Sto leggendo il testo…</div></div>
+<script>
+(function () {
+  'use strict';
+  var video = document.getElementById('cam');
+  var canvas = document.getElementById('view');
+  var ctx = canvas.getContext('2d');
+  var badge = document.getElementById('zoomBadge');
+  var lockBtn = document.getElementById('lockBtn');
+  var msg = document.getElementById('msg');
+  var ocr = document.getElementById('ocr');
+  var ocrBody = document.getElementById('ocrBody');
+  var spinner = document.getElementById('spinner');
+  var zoom = 1, locked = false, rafId = null;
+  var MIN_Z = 1, MAX_Z = 8;
+  var tesseractReady = null;
+
+  function resize() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(window.innerWidth * dpr);
+    canvas.height = Math.round(window.innerHeight * dpr);
+    if (locked) drawFrame();
+  }
+
+  function clampZoom(z) { return Math.max(MIN_Z, Math.min(MAX_Z, z)); }
+
+  function setZoom(z) {
+    zoom = clampZoom(z);
+    badge.textContent = (Math.round(zoom * 10) / 10) + '×';
+    if (!locked) drawFrame();
+  }
+
+  function drawFrame() {
+    var vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw || !vh) return;
+    var cw = canvas.width, ch = canvas.height;
+    var sw = vw / zoom, sh = vh / zoom;
+    var sx = (vw - sw) / 2, sy = (vh - sh) / 2;
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, cw, ch);
+  }
+
+  function loop() {
+    if (!locked) drawFrame();
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function showMsg(html) {
+    msg.innerHTML = html;
+    msg.style.display = 'flex';
+  }
+
+  function startCamera() {
+    msg.style.display = 'none';
+    navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
+    }).then(function (stream) {
+      video.srcObject = stream;
+      video.onloadedmetadata = function () {
+        resize();
+        if (rafId === null) loop();
+      };
+    }).catch(function () {
+      showMsg('Non riesco ad aprire la fotocamera.<br>Controlla i permessi e riprova.<br><button class="btn primary" onclick="location.reload()">Riprova</button>');
+    });
+  }
+
+  function toggleLock() {
+    locked = !locked;
+    lockBtn.textContent = locked ? 'Sblocca' : 'Blocca';
+    lockBtn.classList.toggle('locked', locked);
+    if (!locked && rafId === null) loop();
+    if (locked) { cancelAnimationFrame(rafId); rafId = null; drawFrame(); }
+  }
+
+  var pointers = new Map();
+  var pinchStart = null;
+  var lastTap = 0;
+
+  canvas.addEventListener('touchstart', function (e) {
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      pointers.set(e.changedTouches[i].identifier, { x: e.changedTouches[i].clientX, y: e.changedTouches[i].clientY });
+    }
+    if (pointers.size === 2) {
+      var pts = Array.from(pointers.values());
+      pinchStart = { dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), zoom: zoom };
+    } else if (pointers.size === 1) {
+      var now = Date.now();
+      if (now - lastTap < 300) setZoom(zoom > 1 ? 1 : 3);
+      lastTap = now;
+    }
+  }, { passive: true });
+
+  canvas.addEventListener('touchmove', function (e) {
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      var t = e.changedTouches[i];
+      if (pointers.has(t.identifier)) pointers.set(t.identifier, { x: t.clientX, y: t.clientY });
+    }
+    if (pointers.size === 2 && pinchStart) {
+      var pts = Array.from(pointers.values());
+      var d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (pinchStart.dist > 0) setZoom(pinchStart.zoom * d / pinchStart.dist);
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('touchend', function (e) {
+    for (var i = 0; i < e.changedTouches.length; i++) pointers.delete(e.changedTouches[i].identifier);
+    if (pointers.size < 2) pinchStart = null;
+  }, { passive: true });
+
+  document.getElementById('zoomIn').addEventListener('click', function () { setZoom(zoom * 1.5); });
+  document.getElementById('zoomOut').addEventListener('click', function () { setZoom(zoom / 1.5); });
+  lockBtn.addEventListener('click', toggleLock);
+  document.getElementById('ocrClose').addEventListener('click', function () { ocr.style.display = 'none'; });
+
+  function loadTesseract() {
+    if (tesseractReady) return tesseractReady;
+    tesseractReady = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+      s.onload = resolve;
+      s.onerror = function () { reject(new Error('libreria OCR non caricata')); };
+      document.head.appendChild(s);
+    });
+    return tesseractReady;
+  }
+
+  var worker = null;
+  var CONF_MIN = 70;
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function renderWords(words) {
+    var lines = {};
+    var order = [];
+    words.forEach(function (w) {
+      var key = w.block_num + '_' + w.par_num + '_' + w.line_num;
+      if (!lines[key]) { lines[key] = []; order.push(key); }
+      lines[key].push(w);
+    });
+    return order.map(function (key) {
+      return '<span class="ln">' + lines[key].map(function (w) {
+        var text = escapeHtml(w.text);
+        if (w.confidence < CONF_MIN) return '<mark title="lettura incerta (' + Math.round(w.confidence) + '%)">' + text + '</mark>';
+        return text;
+      }).join(' ') + '</span>';
+    }).join('');
+  }
+
+  document.getElementById('readBtn').addEventListener('click', async function () {
+    try {
+      spinner.style.display = 'flex';
+      await loadTesseract();
+      if (!worker) worker = await Tesseract.createWorker('ita');
+      var img = canvas.toDataURL('image/png');
+      var result = await worker.recognize(img);
+      var data = result.data;
+      ocrBody.innerHTML = (data.words && data.words.length) ? renderWords(data.words) : escapeHtml(data.text || 'Nessun testo riconosciuto.');
+      ocr.style.display = 'flex';
+    } catch (err) {
+      ocrBody.innerHTML = '<span class="ln">Non sono riuscito a leggere il testo. Avvicina la fotocamera o aumenta lo zoom, poi riprova.</span>';
+      ocr.style.display = 'flex';
+    } finally {
+      spinner.style.display = 'none';
+    }
+  });
+
+  window.addEventListener('resize', resize);
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js');
+  }
+  startCamera();
+})();
+</script>
+</body>
+</html>
