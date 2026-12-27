@@ -428,13 +428,15 @@
   }
 
   function rotateCanvas(src, angle) {
-    var c = document.createElement('canvas');
+    var rad = angle * Math.PI / 180;
+    var cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
     var w = src.width, h = src.height;
-    if (angle === 90 || angle === 270) { c.width = h; c.height = w; }
-    else { c.width = w; c.height = h; }
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * cos + h * sin));
+    c.height = Math.max(1, Math.round(w * sin + h * cos));
     var cx = c.getContext('2d');
     cx.translate(c.width / 2, c.height / 2);
-    cx.rotate(angle * Math.PI / 180);
+    cx.rotate(rad);
     cx.drawImage(src, -w / 2, -h / 2);
     return c;
   }
@@ -796,6 +798,69 @@
     return out;
   }
 
+  function estimateSkew(src) {
+    var maxDim = 600;
+    var scale = Math.min(1, maxDim / Math.max(src.width, src.height));
+    var w = Math.max(1, Math.round(src.width * scale));
+    var h = Math.max(1, Math.round(src.height * scale));
+    var small = document.createElement('canvas');
+    small.width = w;
+    small.height = h;
+    small.getContext('2d').drawImage(src, 0, 0, w, h);
+    var g = grayData(small);
+    var thr = otsuThreshold(g.gray);
+    var darkFrac = 0, i;
+    for (i = 0; i < g.gray.length; i++) if (g.gray[i] < thr) darkFrac++;
+    darkFrac /= g.gray.length;
+    var brightInk = !(darkFrac > 0.01 && darkFrac < 0.45);
+    var inkset = {};
+    for (i = 0; i < g.gray.length; i++) {
+      if ((g.gray[i] < thr) !== brightInk) inkset[i] = true;
+    }
+    var ink = Object.keys(inkset).map(Number);
+    var frac = ink.length / g.gray.length;
+    if (frac < 0.005 || frac > 0.6) return 0;
+    var minRun = Math.floor(Math.min(w, h) * 0.3);
+    var x, y, run;
+    for (y = 0; y < h; y++) {
+      run = 0;
+      for (x = 0; x <= w; x++) {
+        if (x < w && inkset[y * w + x]) run++;
+        else {
+          if (run >= minRun) for (var xx = x - run; xx < x; xx++) delete inkset[y * w + xx];
+          run = 0;
+        }
+      }
+    }
+    for (x = 0; x < w; x++) {
+      run = 0;
+      for (y = 0; y <= h; y++) {
+        if (y < h && inkset[y * w + x]) run++;
+        else {
+          if (run >= minRun) for (var yy = y - run; yy < y; yy++) delete inkset[yy * w + x];
+          run = 0;
+        }
+      }
+    }
+    ink = Object.keys(inkset).map(Number);
+    var off = w + h, profLen = 2 * (w + h) + 1;
+    function metric(a) {
+      var rad = a * Math.PI / 180, sn = Math.sin(rad), cs = Math.cos(rad);
+      var prof = new Float64Array(profLen);
+      for (var k = 0; k < ink.length; k++) {
+        var idx = ink[k];
+        prof[Math.round((idx % w) * sn + Math.floor(idx / w) * cs) + off]++;
+      }
+      var m = 0;
+      for (var b = 0; b < profLen - 1; b++) { var d = prof[b + 1] - prof[b]; m += d * d; }
+      return m;
+    }
+    var best = 0, bv = -1, a, v;
+    for (a = -90; a <= 90; a += 2) { v = metric(a); if (v > bv) { bv = v; best = a; } }
+    for (a = best - 2; a <= best + 2; a += 0.5) { v = metric(a); if (v > bv) { bv = v; best = a; } }
+    return best;
+  }
+
   async function runOcr(src) {
     try {
       spinner.style.display = 'flex';
@@ -807,20 +872,26 @@
         var r0 = await worker.recognize(candidates[ci]);
         var sc = scoreWords(r0.data.words);
         if (!best || sc > best.score) best = { img: candidates[ci], data: r0.data, score: sc, avg: avgConf(r0.data.words) };
-        if (best.avg >= 85 && best.score > 0) break;
+        if (best.avg >= 85) break;
       }
-      if (best.avg < 80) {
-        for (var a = 1; a < 4; a++) {
-          var res = await worker.recognize(rotateCanvas(best.img, a * 90));
-          var sc2 = scoreWords(res.data.words);
-          if (sc2 > best.score) best = { img: best.img, data: res.data, score: sc2, avg: avgConf(res.data.words) };
+      var img = best.img;
+      var skew = estimateSkew(img);
+      var best2 = null;
+      var variants = [rotateCanvas(img, -skew), rotateCanvas(img, 180 - skew)];
+      for (var vi = 0; vi < variants.length; vi++) {
+        var rv = await worker.recognize(variants[vi]);
+        var sv = scoreWords(rv.data.words);
+        if (!best2 || sv > best2.score) best2 = { data: rv.data, score: sv, avg: avgConf(rv.data.words) };
+      }
+      if (best2.avg < 60) {
+        for (var a = 15; a < 180; a += 15) {
+          var rs = await worker.recognize(rotateCanvas(img, a));
+          var ss = scoreWords(rs.data.words);
+          if (ss > best2.score) best2 = { data: rs.data, score: ss, avg: avgConf(rs.data.words) };
         }
       }
-      if (best.avg < 50) {
-        var rOrig = await worker.recognize(src);
-        if (scoreWords(rOrig.data.words) > best.score) best = { img: src, data: rOrig.data, score: scoreWords(rOrig.data.words), avg: avgConf(rOrig.data.words) };
-      }
-      var data = best.data;
+      if (best.score > best2.score) best2 = best;
+      var data = best2.data;
       ocrBody.innerHTML = (data.words && data.words.length) ? renderWords(data.words) : escapeHtml(data.text || S().noText);
       ocr.style.display = 'flex';
     } catch (err) {
