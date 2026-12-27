@@ -160,6 +160,7 @@
       <select id="setMode">
         <option value="rect" data-i18n="optModeRect">Solo rettangolo (semplice)</option>
         <option value="quad" data-i18n="optModeQuad">Rettangolo con angoli mobili (avanzata)</option>
+        <option value="auto" data-i18n="optModeAuto">Automatico: solo il blocco di testo centrale</option>
         <option value="full" data-i18n="optModeFull">Tutto lo schermo, senza riquadro</option>
       </select></div>
     <div class="setRow"><label for="setLang" data-i18n="ocrLang">Lingua del testo da leggere (OCR)</label>
@@ -221,7 +222,7 @@
       ocrLang: 'Lingua del testo da leggere (OCR)', flashAuto: 'Flash automatico all\u2019avvio',
       langIt: 'Italiano', langEn: 'Inglese', optLangBoth: 'Italiano + Inglese',
       optThemeGiallo: 'Giallo (consigliato)', optThemeBianco: 'Bianco alto contrasto', optThemeAzzurro: 'Azzurro', optThemeVerde: 'Verde',
-      optModeRect: 'Solo rettangolo (semplice)', optModeQuad: 'Rettangolo con angoli mobili (avanzata)', optModeFull: 'Tutto lo schermo, senza riquadro',
+      optModeRect: 'Solo rettangolo (semplice)', optModeQuad: 'Rettangolo con angoli mobili (avanzata)', optModeAuto: 'Automatico: solo il blocco di testo centrale', optModeFull: 'Tutto lo schermo, senza riquadro',
       yes: 'Sì', no: 'No'
     },
     en: {
@@ -234,7 +235,7 @@
       ocrLang: 'Language of the text to read (OCR)', flashAuto: 'Auto flash on startup',
       langIt: 'Italian', langEn: 'English', optLangBoth: 'Italian + English',
       optThemeGiallo: 'Yellow (recommended)', optThemeBianco: 'High-contrast white', optThemeAzzurro: 'Blue', optThemeVerde: 'Green',
-      optModeRect: 'Rectangle only (simple)', optModeQuad: 'Rectangle with movable corners (advanced)', optModeFull: 'Whole screen, no crop',
+      optModeRect: 'Rectangle only (simple)', optModeQuad: 'Rectangle with movable corners (advanced)', optModeAuto: 'Automatic: central text block only', optModeFull: 'Whole screen, no crop',
       yes: 'Yes', no: 'No'
     }
   };
@@ -522,12 +523,12 @@
   }
 
   function openCrop() {
-    if (settings.ocrMode === 'full') {
+    if (settings.ocrMode === 'full' || settings.ocrMode === 'auto') {
       var full = document.createElement('canvas');
       full.width = canvas.width;
       full.height = canvas.height;
       full.getContext('2d').drawImage(canvas, 0, 0);
-      runOcr(full);
+      runOcr(settings.ocrMode === 'auto' ? detectCentralBlock(full) : full);
       return;
     }
     frameCanvas = document.createElement('canvas');
@@ -675,22 +676,149 @@
 
   document.getElementById('readBtn').addEventListener('click', openCrop);
 
+  function grayData(src) {
+    var img = src.getContext('2d').getImageData(0, 0, src.width, src.height);
+    var n = src.width * src.height;
+    var gray = new Uint8ClampedArray(n);
+    var d = img.data;
+    for (var i = 0; i < n; i++) gray[i] = (d[i * 4] * 299 + d[i * 4 + 1] * 587 + d[i * 4 + 2] * 114) / 1000;
+    return { gray: gray, w: src.width, h: src.height };
+  }
+
+  function otsuThreshold(gray) {
+    var hist = new Uint32Array(256);
+    for (var i = 0; i < gray.length; i++) hist[gray[i] | 0]++;
+    var total = gray.length, sum = 0, v;
+    for (v = 0; v < 256; v++) sum += v * hist[v];
+    var sumB = 0, wB = 0, maxVar = -1, thr = 127;
+    for (v = 0; v < 256; v++) {
+      wB += hist[v];
+      if (wB === 0) continue;
+      var wF = total - wB;
+      if (wF === 0) break;
+      sumB += v * hist[v];
+      var mB = sumB / wB, mF = (sum - sumB) / wF;
+      var between = wB * wF * (mB - mF) * (mB - mF);
+      if (between > maxVar) { maxVar = between; thr = v; }
+    }
+    return thr;
+  }
+
+  function equalize(src) {
+    var g = grayData(src);
+    var hist = new Uint32Array(256);
+    var i, v;
+    for (i = 0; i < g.gray.length; i++) hist[g.gray[i] | 0]++;
+    var cdf = new Uint32Array(256), sum = 0;
+    for (v = 0; v < 256; v++) { sum += hist[v]; cdf[v] = sum; }
+    var cdfMin = 0;
+    for (v = 0; v < 256; v++) if (cdf[v] > 0) { cdfMin = cdf[v]; break; }
+    var denom = Math.max(1, g.gray.length - cdfMin);
+    var out = document.createElement('canvas');
+    out.width = g.w; out.height = g.h;
+    var octx = out.getContext('2d');
+    var oimg = octx.createImageData(g.w, g.h);
+    var od = oimg.data;
+    for (i = 0; i < g.gray.length; i++) {
+      var o = i * 4;
+      var eq = Math.round((cdf[g.gray[i]] - cdfMin) / denom * 255);
+      od[o] = od[o + 1] = od[o + 2] = eq;
+      od[o + 3] = 255;
+    }
+    octx.putImageData(oimg, 0, 0);
+    return out;
+  }
+
+  function binarize(src, brightText) {
+    var g = grayData(src);
+    var thr = otsuThreshold(g.gray);
+    var out = document.createElement('canvas');
+    out.width = g.w; out.height = g.h;
+    var octx = out.getContext('2d');
+    var oimg = octx.createImageData(g.w, g.h);
+    var od = oimg.data;
+    for (var i = 0; i < g.gray.length; i++) {
+      var dark = g.gray[i] < thr;
+      var ink = brightText ? !dark : dark;
+      var o = i * 4;
+      var val = ink ? 0 : 255;
+      od[o] = od[o + 1] = od[o + 2] = val;
+      od[o + 3] = 255;
+    }
+    octx.putImageData(oimg, 0, 0);
+    return out;
+  }
+
+  function avgConf(words) {
+    if (!words || !words.length) return 0;
+    var s = 0;
+    words.forEach(function (w) { s += w.confidence; });
+    return s / words.length;
+  }
+
+  function textBand(profile, len, center) {
+    var min = Math.max(2, Math.round(len * 0.03));
+    var runs = [], start = -1, i, r;
+    for (i = 0; i < len; i++) {
+      if (profile[i] >= min) { if (start < 0) start = i; }
+      else if (start >= 0) { runs.push([start, i - 1]); start = -1; }
+    }
+    if (start >= 0) runs.push([start, len - 1]);
+    if (!runs.length) return [0, len - 1];
+    for (r = 0; r < runs.length; r++) if (runs[r][0] <= center && center <= runs[r][1]) return runs[r];
+    var best = runs[0];
+    for (r = 1; r < runs.length; r++) {
+      if (Math.abs((runs[r][0] + runs[r][1]) / 2 - center) < Math.abs((best[0] + best[1]) / 2 - center)) best = runs[r];
+    }
+    return best;
+  }
+
+  function detectCentralBlock(src) {
+    var g = grayData(src);
+    var thr = otsuThreshold(g.gray);
+    var w = g.w, h = g.h;
+    var rowInk = new Uint32Array(h), colInk = new Uint32Array(w);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        if (g.gray[y * w + x] < thr) { rowInk[y]++; colInk[x]++; }
+      }
+    }
+    var rows = textBand(rowInk, h, Math.floor(h / 2));
+    var cols = textBand(colInk, w, Math.floor(w / 2));
+    var pad = Math.round(Math.min(w, h) * 0.02);
+    var x0 = Math.max(0, cols[0] - pad), y0 = Math.max(0, rows[0] - pad);
+    var x1 = Math.min(w - 1, cols[1] + pad), y1 = Math.min(h - 1, rows[1] + pad);
+    if (x1 - x0 < w * 0.2 || y1 - y0 < h * 0.2) return src;
+    var out = document.createElement('canvas');
+    out.width = x1 - x0 + 1;
+    out.height = y1 - y0 + 1;
+    out.getContext('2d').drawImage(src, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+    return out;
+  }
+
   async function runOcr(src) {
     try {
       spinner.style.display = 'flex';
       await loadTesseract();
       if (!worker) worker = await Tesseract.createWorker(settings.lang);
-      var angles = [0, 90, 180, 270];
+      var candidates = [equalize(src), binarize(src, false), binarize(src, true)];
       var best = null;
-      for (var i = 0; i < angles.length; i++) {
-        var res = await worker.recognize(rotateCanvas(src, angles[i]));
-        var score = scoreWords(res.data.words);
-        if (!best || score > best.score) best = { data: res.data, score: score };
-        if (angles[i] === 0 && res.data.words && res.data.words.length >= 3) {
-          var sum0 = 0;
-          res.data.words.forEach(function (w) { sum0 += w.confidence; });
-          if (sum0 / res.data.words.length >= 80) break;
+      for (var ci = 0; ci < candidates.length; ci++) {
+        var r0 = await worker.recognize(candidates[ci]);
+        var sc = scoreWords(r0.data.words);
+        if (!best || sc > best.score) best = { img: candidates[ci], data: r0.data, score: sc, avg: avgConf(r0.data.words) };
+        if (best.avg >= 85 && best.score > 0) break;
+      }
+      if (best.avg < 80) {
+        for (var a = 1; a < 4; a++) {
+          var res = await worker.recognize(rotateCanvas(best.img, a * 90));
+          var sc2 = scoreWords(res.data.words);
+          if (sc2 > best.score) best = { img: best.img, data: res.data, score: sc2, avg: avgConf(res.data.words) };
         }
+      }
+      if (best.avg < 50) {
+        var rOrig = await worker.recognize(src);
+        if (scoreWords(rOrig.data.words) > best.score) best = { img: src, data: rOrig.data, score: scoreWords(rOrig.data.words), avg: avgConf(rOrig.data.words) };
       }
       var data = best.data;
       ocrBody.innerHTML = (data.words && data.words.length) ? renderWords(data.words) : escapeHtml(data.text || S().noText);
